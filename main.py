@@ -1,29 +1,58 @@
-"""Write the one-line excuse this entry exists to deliver.
+"""Emit the entry line to the grader's output file.
 
-The grader runs this program and reads /output/entry.txt: one UTF-8
-line of at most 280 characters. The line is a straight-faced
-confession, so the program does exactly one honest thing with it.
+The competition wants a single line, at most 280 characters, in
+entry.txt. The confession below is assembled from its three beats --
+the claim, the evidence, and the accomplice's silence -- then checked
+against the format rules before it is written out.
 """
 
 import os
-import stat
+import pathlib
+import sys
 
-LINE = (
-    "Works on my machine was technically true: my machine had the "
-    "uncommitted .env, the hand-fed database, and the cached tokens, "
-    "and like any good accomplice, it said nothing."
+CLAIM = "Works on my machine was technically true:"
+EVIDENCE = (
+    "my machine had the uncommitted .env, the hand-fed database, "
+    "and the cached tokens,"
 )
+PUNCHLINE = "and like any good accomplice, it said nothing."
+
+MAX_CHARS = 280
+FILE_MODE = 0o644
 
 
-def main() -> None:
-    output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(LINE + "\n")
-    # The grader reads /output as another user; keep the file world-readable.
-    os.chmod(path, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
+def build_line() -> str:
+    """Join the three beats into the single submitted line."""
+    return " ".join((CLAIM, EVIDENCE, PUNCHLINE))
+
+
+def validate(line: str) -> None:
+    """Refuse to ship anything the grader would reject outright."""
+    if not line.strip():
+        raise ValueError("entry line must not be empty")
+    if "\n" in line or "\r" in line:
+        raise ValueError("entry line must be a single line")
+    if len(line) > MAX_CHARS:
+        raise ValueError(f"entry line is {len(line)} chars, limit is {MAX_CHARS}")
+
+
+def write_entry(line: str) -> pathlib.Path:
+    """Write the line plus a trailing newline into the output dir."""
+    output_dir = pathlib.Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
+    output_dir.mkdir(parents=True, exist_ok=True)
+    target = output_dir / "entry.txt"
+    target.write_text(line + "\n", encoding="utf-8")
+    # Grader may read as a different user, so keep it world-readable.
+    target.chmod(FILE_MODE)
+    return target
+
+
+def main() -> int:
+    line = build_line()
+    validate(line)
+    write_entry(line)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
